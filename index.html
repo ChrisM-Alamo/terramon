@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="TerraMon — Mobile-first wildlife field scanner, collectible TerraMon trading card generator, and offline 3v3 turn-based battle PWA powered by iNaturalist.">
+  <title>TerraMon — TerraDex Field Scanner</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div class="device-shell">
+    <!-- Top Hardware Header -->
+    <header class="terradex-header">
+      <div class="brand-cluster">
+        <div class="lens-led" aria-hidden="true">
+          <span class="lens-core"></span>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">TERRAMON</h1>
+          <span class="brand-sub">TERRADEX OS v1.0</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div id="networkStatus" class="status-pill online" title="Network & Offline Readiness">
+          <span class="status-dot"></span>
+          <span id="networkStatusLabel">ONLINE</span>
+        </div>
+        <button id="installBtn" class="icon-btn hidden" type="button" aria-label="Install TerraMon App" title="Install PWA">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button id="openSettingsBtn" class="icon-btn" type="button" aria-label="Settings and Backup" title="Settings & Backup">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Viewport -->
+    <main class="main-viewport">
+      <!-- ==================== TAB 1: SCAN ==================== -->
+      <section id="tab-scan" class="tab-panel active" aria-label="Scan and Identify">
+        <!-- Viewfinder / Camera Capture Module -->
+        <div class="panel-card viewfinder-card">
+          <div class="panel-header-row">
+            <span class="mono-label">OPTICAL CAPTURE</span>
+            <span id="photoTelemetry" class="mono-tag">READY • MAX 600PX JPEG</span>
+          </div>
+
+          <div class="viewfinder-frame" id="viewfinderFrame">
+            <span class="reticle tl"></span>
+            <span class="reticle tr"></span>
+            <span class="reticle bl"></span>
+            <span class="reticle br"></span>
+
+            <img id="photoPreviewImg" class="viewfinder-img hidden" alt="Captured specimen preview">
+
+            <div id="viewfinderPlaceholder" class="viewfinder-empty">
+              <div class="camera-glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              </div>
+              <p class="viewfinder-hint">Snap or upload a wild plant, insect, bird, or animal</p>
+              <span class="mono-micro">AUTO-COMPRESSES ON CANVAS • OFFLINE READY</span>
+            </div>
+          </div>
+
+          <div class="capture-controls">
+            <label for="cameraInput" class="btn btn-primary capture-btn">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span id="cameraBtnLabel">Snap / Upload Photo</span>
+            </label>
+            <input id="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only">
+            <button id="clearPhotoBtn" type="button" class="btn btn-ghost hidden" aria-label="Clear photo">Clear</button>
+          </div>
+        </div>
+
+        <!-- Species Identification & Nearby Wild Radar -->
+        <div class="panel-card">
+          <div class="panel-header-row">
+            <span class="mono-label">TAXONOMY SCANNER</span>
+            <span class="mono-tag">iNATURALIST API</span>
+          </div>
+
+          <div class="search-row">
+            <div class="search-input-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input
+                id="speciesSearchInput"
+                type="search"
+                class="field-input"
+                placeholder="Search species (Monarch, Oak...)"
+                autocomplete="off"
+                spellcheck="false"
+              >
+              <button id="clearSearchBtn" type="button" class="search-clear hidden" aria-label="Clear search">&times;</button>
+            </div>
+          </div>
+
+          <div id="searchStatus" class="mono-status hidden"></div>
+          <div id="searchResults" class="taxon-results hidden" role="listbox" aria-label="Species matches"></div>
+
+          <div class="radar-toolbar">
+            <button id="nearbyRadarBtn" type="button" class="btn btn-radar">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="6"/></svg>
+              <span>Nearby Wild Radar</span>
+            </button>
+            <input
+              id="locationLabelInput"
+              type="text"
+              class="field-input location-input"
+              placeholder="Location / GPS"
+              maxlength="42"
+              aria-label="Capture location label"
+            >
+          </div>
+
+          <div id="radarStatus" class="mono-status hidden"></div>
+          <div id="radarResults" class="radar-grid hidden"></div>
+        </div>
+
+        <!-- Live Deterministic Card Preview & Capture CTA -->
+        <div id="previewSection" class="panel-card preview-panel hidden">
+          <div class="panel-header-row">
+            <span class="mono-label">TERRAMON SYNTHESIS READY</span>
+            <span id="previewSeedTag" class="mono-tag">SEED #000000</span>
+          </div>
+          <div id="liveCardPreview"></div>
+          <div class="preview-actions">
+            <button id="captureCardBtn" type="button" class="btn btn-emerald btn-lg">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Capture &amp; Save to TerraDex</span>
+            </button>
+            <button id="resetScanBtn" type="button" class="btn btn-ghost">Reset</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: TERRADEX ==================== -->
+      <section id="tab-dex" class="tab-panel" aria-label="TerraDex Collection">
+        <div class="telemetry-strip">
+          <div class="telemetry-cell">
+            <span class="mono-micro">CAPTURED</span>
+            <strong id="dexTotalCount" class="mono-val">0</strong>
+          </div>
+          <div class="telemetry-cell">
+            <span class="mono-micro">SPECIES</span>
+            <strong id="dexUniqueCount" class="mono-val">0</strong>
+          </div>
+          <div class="telemetry-cell">
+            <span class="mono-micro">RARE+</span>
+            <strong id="dexRareCount" class="mono-val">0</strong>
+          </div>
+          <div class="telemetry-cell">
+            <span class="mono-micro">WINS</span>
+            <strong id="dexWinsCount" class="mono-val">0</strong>
+          </div>
+        </div>
+
+        <div class="dex-controls">
+          <div class="dex-search-bar">
+            <input id="dexFilterInput" type="search" class="field-input" placeholder="Filter TerraDex by name or taxon...">
+            <select id="dexSortSelect" class="field-select" aria-label="Sort TerraDex">
+              <option value="newest">Newest</option>
+              <option value="rarity">Rarity</option>
+              <option value="level">Level</option>
+              <option value="power">Total Stats</option>
+            </select>
+          </div>
+          <div id="elementFilterRow" class="chip-row" role="tablist" aria-label="Filter by element"></div>
+        </div>
+
+        <div id="dexGrid" class="dex-grid"></div>
+      </section>
+
+      <!-- ==================== TAB 3: SQUAD ==================== -->
+      <section id="tab-squad" class="tab-panel" aria-label="Active Battle Squad">
+        <div class="panel-card">
+          <div class="panel-header-row">
+            <span class="mono-label">ACTIVE 3-TERRAMON SQUAD</span>
+            <span id="squadPowerBadge" class="mono-tag">CP 0</span>
+          </div>
+          <p class="panel-subtext">Tap a slot to promote Lead or remove. Pick up to 3 TerraMon from your roster below.</p>
+          <div id="squadSlotsContainer" class="squad-slots"></div>
+          <div id="squadCoverageBar" class="coverage-bar"></div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header-row">
+            <span class="mono-label">ROSTER ASSIGNMENT</span>
+            <span id="rosterCountTag" class="mono-tag">0 AVAILABLE</span>
+          </div>
+          <div id="squadRosterList" class="roster-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: BATTLE ==================== -->
+      <section id="tab-battle" class="tab-panel" aria-label="3v3 Battle Arena">
+        <!-- Pre-Battle Hub -->
+        <div id="battleLobby" class="battle-lobby">
+          <div class="panel-card">
+            <div class="panel-header-row">
+              <span class="mono-label">3v3 WILD BATTLE ARENA</span>
+              <button id="openTypeChartBtn" type="button" class="btn-chip">Type Chart</button>
+            </div>
+
+            <div id="battleSquadPreview" class="lobby-squad-strip"></div>
+
+            <div class="encounter-grid">
+              <button id="startWildBattleBtn" type="button" class="encounter-card wild">
+                <div class="encounter-head">
+                  <span class="mono-tag">STANDARD 3v3</span>
+                  <span class="encounter-xp">1.0x XP</span>
+                </div>
+                <h3>Local Wild Patrol</h3>
+                <p>Battle 3 wild TerraMon generated from local iNaturalist species (offline reserve fallback).</p>
+              </button>
+
+              <button id="startApexBattleBtn" type="button" class="encounter-card apex">
+                <div class="encounter-head">
+                  <span class="mono-tag">ELITE 3v3</span>
+                  <span class="encounter-xp">1.5x XP</span>
+                </div>
+                <h3>Apex Boss Raid</h3>
+                <p>Face rarer high-tier local wildlife led by an overcharged Apex Boss.</p>
+              </button>
+            </div>
+
+            <div id="battleSourceStatus" class="mono-status"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header-row">
+              <span class="mono-label">COMBAT TELEMETRY</span>
+              <span id="battleStreakTag" class="mono-tag">STREAK 0</span>
+            </div>
+            <div class="telemetry-strip compact">
+              <div class="telemetry-cell">
+                <span class="mono-micro">VICTORIES</span>
+                <strong id="statWins" class="mono-val">0</strong>
+              </div>
+              <div class="telemetry-cell">
+                <span class="mono-micro">BATTLES</span>
+                <strong id="statTotalBattles" class="mono-val">0</strong>
+              </div>
+              <div class="telemetry-cell">
+                <span class="mono-micro">STREAK</span>
+                <strong id="statBestStreak" class="mono-val">0</strong>
+              </div>
+              <div class="telemetry-cell">
+                <span class="mono-micro">TOTAL XP</span>
+                <strong id="statTotalXp" class="mono-val">0</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Turn-Based Battle Stage -->
+        <div id="battleStage" class="battle-stage hidden">
+          <div class="arena-top-bar">
+            <span id="arenaModeBadge" class="mono-tag">WILD 3v3</span>
+            <span id="arenaTurnBadge" class="mono-tag">TURN 01</span>
+            <button id="arenaTypeChartBtn" type="button" class="btn-chip">Chart</button>
+          </div>
+
+          <!-- Enemy Combatant HUD -->
+          <div id="enemyHud" class="combatant-panel enemy"></div>
+
+          <!-- Battle Telemetry Log -->
+          <div id="battleLog" class="battle-log" aria-live="polite"></div>
+
+          <!-- Player Combatant HUD -->
+          <div id="playerHud" class="combatant-panel player"></div>
+
+          <!-- Switch Drawer (shown when switching or forced switch on faint) -->
+          <div id="switchDrawer" class="switch-drawer hidden"></div>
+
+          <!-- Tactile Move / Action Deck -->
+          <div id="battleActionDeck" class="action-deck"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Thumb-Friendly Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="TerraDex Navigation">
+      <button class="nav-tab active" data-tab="scan" type="button" id="nav-scan">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Scan</span>
+      </button>
+      <button class="nav-tab" data-tab="dex" type="button" id="nav-dex">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>TerraDex</span>
+      </button>
+      <button class="nav-tab" data-tab="squad" type="button" id="nav-squad">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Squad</span>
+      </button>
+      <button class="nav-tab" data-tab="battle" type="button" id="nav-battle">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>Battle</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Card Detail Modal -->
+  <div id="cardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="TerraMon Card Details">
+    <div class="modal-sheet">
+      <div class="modal-top">
+        <span class="mono-label">SPECIMEN RECORD</span>
+        <button id="closeCardModalBtn" type="button" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="cardModalBody"></div>
+      <div id="cardModalActions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Settings & JSON Backup Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Settings and Backup">
+    <div class="modal-sheet">
+      <div class="modal-top">
+        <span class="mono-label">TERRADEX SYSTEM &amp; BACKUP</span>
+        <button id="closeSettingsBtn" type="button" class="icon-btn" aria-label="Close settings">&times;</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="panel-header-row">
+          <span class="mono-micro">INDEXEDDB STORAGE</span>
+          <span id="storageStatsLabel" class="mono-tag">0 CARDS • 0 KB</span>
+        </div>
+        <div class="settings-btn-grid">
+          <button id="exportJsonBtn" type="button" class="btn btn-primary">Export JSON Backup</button>
+          <label for="importJsonInput" class="btn btn-secondary">Import JSON Backup</label>
+          <input id="importJsonInput" type="file" accept="application/json,.json" class="sr-only">
+        </div>
+        <label class="checkbox-row">
+          <input id="importReplaceToggle" type="checkbox">
+          <span>Replace existing collection on import (unchecked merges)</span>
+        </label>
+      </div>
+
+      <div class="settings-section">
+        <div class="panel-header-row">
+          <span class="mono-micro">FIELD TRAINING KIT</span>
+          <span class="mono-tag">OFFLINE READY</span>
+        </div>
+        <p class="settings-desc">Need a quick squad to test offline battles immediately? Seed 3 authentic wildlife starter specimens.</p>
+        <button id="loadStarterKitBtn" type="button" class="btn btn-secondary full-width">Add 3 Starter Specimens</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="panel-header-row">
+          <span class="mono-micro">ELEMENTAL EFFECTIVENESS</span>
+        </div>
+        <div id="settingsTypeChart"></div>
+      </div>
+
+      <div class="settings-section danger-zone">
+        <button id="resetAllDataBtn" type="button" class="btn btn-danger full-width">Clear All Local TerraDex Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Type Chart Quick Modal -->
+  <div id="typeChartModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Elemental Type Chart">
+    <div class="modal-sheet">
+      <div class="modal-top">
+        <span class="mono-label">ELEMENTAL TYPE MATRIX</span>
+        <button id="closeTypeChartBtn" type="button" class="icon-btn" aria-label="Close type chart">&times;</button>
+      </div>
+      <div id="typeChartModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Battle Outcome Modal -->
+  <div id="battleResultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Battle Result">
+    <div class="modal-sheet">
+      <div class="modal-top">
+        <span id="battleResultHeader" class="mono-label">BATTLE TELEMETRY</span>
+        <button id="closeBattleResultBtn" type="button" class="icon-btn" aria-label="Close result">&times;</button>
+      </div>
+      <div id="battleResultBody"></div>
+      <div class="modal-actions">
+        <button id="battleRematchBtn" type="button" class="btn btn-emerald">Next Wild Battle</button>
+        <button id="battleReturnLobbyBtn" type="button" class="btn btn-secondary">Back to Arena</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

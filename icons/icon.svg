@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#334155" stroke-width="6"/>
+  <!-- Reticle brackets -->
+  <path d="M110 165 V110 H165" fill="none" stroke="#38BDF8" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M347 110 H402 V165" fill="none" stroke="#10B981" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M110 347 V402 H165" fill="none" stroke="#F59E0B" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M347 402 H402 V347" fill="none" stroke="#14B8A6" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Outer scanner ring -->
+  <circle cx="256" cy="256" r="126" fill="#0B1220" stroke="url(#ring)" stroke-width="14"/>
+  <circle cx="256" cy="256" r="96" fill="none" stroke="url(#lens)" stroke-width="10"/>
+  <!-- Leaf + radar silhouette -->
+  <path d="M256 178 C302 184 328 220 322 268 C316 308 286 332 256 334 C226 332 196 308 190 268 C184 220 210 184 256 178 Z" fill="url(#lens)" opacity="0.22"/>
+  <path d="M256 184 C298 196 314 238 298 282 C286 312 264 326 256 328 C248 326 226 312 214 282 C198 238 214 196 256 184 Z" fill="none" stroke="#10B981" stroke-width="10" stroke-linejoin="round"/>
+  <line x1="256" y1="194" x2="256" y2="334" stroke="#38BDF8" stroke-width="8" stroke-linecap="round"/>
+  <path d="M256 238 L286 218 M256 272 L226 252 M256 296 L282 278" stroke="#38BDF8" stroke-width="7" stroke-linecap="round"/>
+  <!-- Status LED -->
+  <circle cx="384" cy="76" r="10" fill="#10B981"/>
+  <circle cx="352" cy="76" r="7" fill="#38BDF8" opacity="0.7"/>
+</svg>
