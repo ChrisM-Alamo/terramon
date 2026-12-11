@@ -558,6 +558,10 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .capture-btn {
   flex: 1;
+  min-width: 0;
+  padding: 10px 10px;
+  font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 /* ---------- Species Search & Wild Radar ---------- */

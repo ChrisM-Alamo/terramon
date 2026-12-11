@@ -209,6 +209,7 @@ function switchTab(tabId) {
 /* ==================== TAB 1: SCAN & IDENTIFY ==================== */
 function setupScanHandlers() {
   const cameraInput = $('cameraInput');
+  const uploadInput = $('uploadInput');
   const clearPhotoBtn = $('clearPhotoBtn');
   const searchInput = $('speciesSearchInput');
   const clearSearchBtn = $('clearSearchBtn');
@@ -218,8 +219,9 @@ function setupScanHandlers() {
   const resetScanBtn = $('resetScanBtn');
 
   // Photo upload / camera snap -> HTML5 Canvas resize & compress (max 600px, JPEG 0.8)
-  cameraInput.addEventListener('change', async (event) => {
-    const file = event.target.files?.[0];
+  const handlePhotoInputChange = async (event) => {
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
     try {
       $('photoTelemetry').textContent = 'COMPRESSING...';
@@ -229,7 +231,8 @@ function setupScanHandlers() {
       $('photoPreviewImg').classList.remove('hidden');
       $('viewfinderPlaceholder').classList.add('hidden');
       clearPhotoBtn.classList.remove('hidden');
-      $('cameraBtnLabel').textContent = 'Retake / Replace Photo';
+      $('cameraBtnLabel').textContent = 'Retake';
+      $('uploadBtnLabel').textContent = 'Replace';
       $('photoTelemetry').textContent = `${compressed.width}×${compressed.height} • ${compressed.sizeKB} KB • JPEG 0.8`;
       showToast(`Photo compressed to ${compressed.sizeKB} KB`);
       rebuildPreviewCard();
@@ -237,8 +240,11 @@ function setupScanHandlers() {
       $('photoTelemetry').textContent = 'READY • MAX 600PX JPEG';
       showToast(err.message || 'Could not process image.');
     }
-    cameraInput.value = '';
-  });
+    input.value = '';
+  };
+
+  cameraInput.addEventListener('change', handlePhotoInputChange);
+  uploadInput.addEventListener('change', handlePhotoInputChange);
 
   clearPhotoBtn.addEventListener('click', () => {
     appState.capturedPhoto = null;
@@ -246,7 +252,8 @@ function setupScanHandlers() {
     $('photoPreviewImg').classList.add('hidden');
     $('viewfinderPlaceholder').classList.remove('hidden');
     clearPhotoBtn.classList.add('hidden');
-    $('cameraBtnLabel').textContent = 'Snap / Upload Photo';
+    $('cameraBtnLabel').textContent = 'Take Photo';
+    $('uploadBtnLabel').textContent = 'Upload Photo';
     $('photoTelemetry').textContent = 'READY • MAX 600PX JPEG';
     rebuildPreviewCard();
   });
@@ -517,7 +524,8 @@ function resetScanWorkspace() {
   $('photoPreviewImg').classList.add('hidden');
   $('viewfinderPlaceholder').classList.remove('hidden');
   $('clearPhotoBtn').classList.add('hidden');
-  $('cameraBtnLabel').textContent = 'Snap / Upload Photo';
+  $('cameraBtnLabel').textContent = 'Take Photo';
+  $('uploadBtnLabel').textContent = 'Upload Photo';
   $('photoTelemetry').textContent = 'READY • MAX 600PX JPEG';
   $('speciesSearchInput').value = '';
   $('clearSearchBtn').classList.add('hidden');

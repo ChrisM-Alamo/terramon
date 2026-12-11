@@ -1,4 +1,4 @@
-const CACHE_NAME = 'terramon-shell-v3';
+const CACHE_NAME = 'terramon-shell-v4';
 const API_CACHE_NAME = 'terramon-inat-v1';
 
 const APP_SHELL_ASSETS = [
