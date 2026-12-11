@@ -320,31 +320,44 @@ function pickNextEnemyIndex(enemyTeam, playerActive) {
   return bestIdx;
 }
 
+function pushStateEvents(state, evts) {
+  for (const e of evts) {
+    state.log.push({ turn: e.turn, tone: e.tone, text: e.text });
+  }
+  state.lastTurnEvents = evts;
+  return evts;
+}
+
 /**
- * Execute one full turn of battle given player action:
- * - { type: 'move', moveIndex: 0 | 1 }
- * - { type: 'switch', targetIndex: 0 | 1 | 2 }
+ * Determine whether the player acts before the opponent this turn
  */
-export function executeBattleTurn(state, action) {
-  if (state.phase === 'victory' || state.phase === 'defeat') return state;
+export function doesPlayerActFirst(state) {
+  const playerActive = state.playerTeam[state.playerActiveIdx];
+  const enemyActive = state.enemyTeam[state.enemyActiveIdx];
+  if (!playerActive || !enemyActive) return true;
+  return getEffectiveStat(playerActive, 'spd') >= getEffectiveStat(enemyActive, 'spd');
+}
 
-  const turnEvents = [];
-  const pushEvents = (evts) => {
-    for (const e of evts) {
-      turnEvents.push(e);
-      state.log.push({ turn: e.turn, tone: e.tone, text: e.text });
-    }
-  };
+/**
+ * Execute a single discrete battle beat for paced UI playback:
+ * - { kind: 'forced_switch', targetIndex }
+ * - { kind: 'player_switch', targetIndex }
+ * - { kind: 'player_move', moveIndex }
+ * - { kind: 'enemy_move' }
+ * - { kind: 'resolve_faints' }
+ */
+export function executeBattleStep(state, step) {
+  if (!state || state.phase === 'victory' || state.phase === 'defeat') return [];
 
-  // Forced switch after faint (free switch, enemy does not get extra turn)
-  if (state.phase === 'needs_switch') {
-    if (action.type !== 'switch') return state;
-    const candidate = state.playerTeam[action.targetIndex];
-    if (!candidate || candidate.fainted) return state;
+  const playerActive = state.playerTeam[state.playerActiveIdx];
+  const enemyActive = state.enemyTeam[state.enemyActiveIdx];
 
-    state.playerActiveIdx = action.targetIndex;
+  if (step.kind === 'forced_switch') {
+    const candidate = state.playerTeam[step.targetIndex];
+    if (!candidate || candidate.fainted) return [];
+    state.playerActiveIdx = step.targetIndex;
     state.phase = 'active';
-    pushEvents([
+    return pushStateEvents(state, [
       {
         type: 'switch',
         side: 'player',
@@ -353,117 +366,130 @@ export function executeBattleTurn(state, action) {
         text: `Go, ${candidate.commonName}! (${candidate.element} • HP ${candidate.currentHp}/${candidate.maxHp})`
       }
     ]);
-    state.lastTurnEvents = turnEvents;
-    return state;
   }
 
-  let playerActive = state.playerTeam[state.playerActiveIdx];
-  let enemyActive = state.enemyTeam[state.enemyActiveIdx];
-
-  // Voluntary tactical switch: switch first, then enemy acts
-  if (action.type === 'switch') {
-    const candidate = state.playerTeam[action.targetIndex];
-    if (!candidate || candidate.fainted || action.targetIndex === state.playerActiveIdx) {
-      return state;
-    }
-    state.playerActiveIdx = action.targetIndex;
-    playerActive = candidate;
-    pushEvents([
+  if (step.kind === 'player_switch') {
+    const candidate = state.playerTeam[step.targetIndex];
+    if (!candidate || candidate.fainted || step.targetIndex === state.playerActiveIdx) return [];
+    state.playerActiveIdx = step.targetIndex;
+    return pushStateEvents(state, [
       {
         type: 'switch',
         side: 'player',
         turn: state.turn,
         tone: 'system',
-        text: `Switched in ${playerActive.commonName}!`
+        text: `Switched in ${candidate.commonName}!`
       }
     ]);
-
-    const enemyMove = chooseEnemyMove(enemyActive, playerActive);
-    pushEvents(resolveMove(enemyActive, playerActive, enemyMove, 'enemy', state.turn));
-  } else if (action.type === 'move') {
-    const playerMove = playerActive.moves[action.moveIndex] || playerActive.moves[0];
-    const enemyMove = chooseEnemyMove(enemyActive, playerActive);
-
-    const playerSpd = getEffectiveStat(playerActive, 'spd');
-    const enemySpd = getEffectiveStat(enemyActive, 'spd');
-    const playerFirst = playerSpd >= enemySpd;
-
-    if (playerFirst) {
-      pushEvents(resolveMove(playerActive, enemyActive, playerMove, 'player', state.turn));
-      if (!enemyActive.fainted) {
-        pushEvents(resolveMove(enemyActive, playerActive, enemyMove, 'enemy', state.turn));
-      }
-    } else {
-      pushEvents(resolveMove(enemyActive, playerActive, enemyMove, 'enemy', state.turn));
-      if (!playerActive.fainted) {
-        pushEvents(resolveMove(playerActive, enemyActive, playerMove, 'player', state.turn));
-      }
-    }
   }
 
-  // Check enemy faint & auto-advance or victory
-  if (enemyActive.fainted) {
-    const nextEnemyIdx = pickNextEnemyIndex(state.enemyTeam, playerActive);
-    if (nextEnemyIdx === -1) {
-      state.phase = 'victory';
-      pushEvents([
-        {
+  if (step.kind === 'player_move') {
+    if (playerActive.fainted || enemyActive.fainted) return [];
+    const playerMove = playerActive.moves[step.moveIndex] || playerActive.moves[0];
+    return pushStateEvents(state, resolveMove(playerActive, enemyActive, playerMove, 'player', state.turn));
+  }
+
+  if (step.kind === 'enemy_move') {
+    if (enemyActive.fainted || playerActive.fainted) return [];
+    const enemyMove = chooseEnemyMove(enemyActive, playerActive);
+    return pushStateEvents(state, resolveMove(enemyActive, playerActive, enemyMove, 'enemy', state.turn));
+  }
+
+  if (step.kind === 'resolve_faints') {
+    const events = [];
+
+    if (enemyActive.fainted) {
+      const nextEnemyIdx = pickNextEnemyIndex(state.enemyTeam, playerActive);
+      if (nextEnemyIdx === -1) {
+        state.phase = 'victory';
+        events.push({
           type: 'victory',
           side: 'player',
           turn: state.turn,
           tone: 'victory',
           text: 'VICTORY! Wild boss squad defeated!'
-        }
-      ]);
-      state.lastTurnEvents = turnEvents;
-      return state;
-    }
-    state.enemyActiveIdx = nextEnemyIdx;
-    const nextBoss = state.enemyTeam[nextEnemyIdx];
-    pushEvents([
-      {
+        });
+        return pushStateEvents(state, events);
+      }
+      state.enemyActiveIdx = nextEnemyIdx;
+      const nextBoss = state.enemyTeam[nextEnemyIdx];
+      events.push({
         type: 'enemy_switch',
         side: 'enemy',
         turn: state.turn,
         tone: 'enemy',
         text: `Wild ${nextBoss.commonName} (Lv.${nextBoss.level} ${nextBoss.element}) enters the arena!`
-      }
-    ]);
-  }
+      });
+    }
 
-  // Check player faint -> forced switch or defeat
-  if (playerActive.fainted) {
-    const hasHealthyTeammate = state.playerTeam.some((m) => !m.fainted);
-    if (!hasHealthyTeammate) {
-      state.phase = 'defeat';
-      pushEvents([
-        {
+    if (playerActive.fainted) {
+      const hasHealthyTeammate = state.playerTeam.some((m) => !m.fainted);
+      if (!hasHealthyTeammate) {
+        state.phase = 'defeat';
+        events.push({
           type: 'defeat',
           side: 'enemy',
           turn: state.turn,
           tone: 'faint',
           text: 'Your squad is out of energy! Return to the TerraDex to regroup.'
-        }
-      ]);
-      state.lastTurnEvents = turnEvents;
-      return state;
-    }
-    state.phase = 'needs_switch';
-    pushEvents([
-      {
+        });
+        return pushStateEvents(state, events);
+      }
+      state.phase = 'needs_switch';
+      events.push({
         type: 'needs_switch',
         side: 'player',
         turn: state.turn,
         tone: 'system',
         text: 'Select your next squad TerraMon to deploy!'
-      }
-    ]);
-    state.lastTurnEvents = turnEvents;
+      });
+      return pushStateEvents(state, events);
+    }
+
+    state.turn += 1;
+    return pushStateEvents(state, events);
+  }
+
+  return [];
+}
+
+/**
+ * Execute one full turn of battle synchronously (useful for simulations / tests):
+ * - { type: 'move', moveIndex: 0 | 1 }
+ * - { type: 'switch', targetIndex: 0 | 1 | 2 }
+ */
+export function executeBattleTurn(state, action) {
+  if (state.phase === 'victory' || state.phase === 'defeat') return state;
+
+  const combined = [];
+  const run = (step) => {
+    const evts = executeBattleStep(state, step);
+    combined.push(...evts);
+  };
+
+  if (state.phase === 'needs_switch') {
+    if (action.type !== 'switch') return state;
+    run({ kind: 'forced_switch', targetIndex: action.targetIndex });
+    state.lastTurnEvents = combined;
     return state;
   }
 
-  state.turn += 1;
-  state.lastTurnEvents = turnEvents;
+  if (action.type === 'switch') {
+    run({ kind: 'player_switch', targetIndex: action.targetIndex });
+    run({ kind: 'enemy_move' });
+  } else if (action.type === 'move') {
+    const playerFirst = doesPlayerActFirst(state);
+    if (playerFirst) {
+      run({ kind: 'player_move', moveIndex: action.moveIndex });
+      run({ kind: 'enemy_move' });
+    } else {
+      run({ kind: 'enemy_move' });
+      run({ kind: 'player_move', moveIndex: action.moveIndex });
+    }
+  }
+
+  run({ kind: 'resolve_faints' });
+  state.lastTurnEvents = combined;
   return state;
 }
 

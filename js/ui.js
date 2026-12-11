@@ -275,7 +275,7 @@ export function renderCombatantHud(team, activeIdx, side) {
 /**
  * Render battle action deck buttons for active player TerraMon
  */
-export function renderBattleActionDeck(state) {
+export function renderBattleActionDeck(state, { busy = false } = {}) {
   const player = state.playerTeam[state.playerActiveIdx];
   const enemy = state.enemyTeam[state.enemyActiveIdx];
   const strike = player.moves[0];
@@ -286,8 +286,8 @@ export function renderBattleActionDeck(state) {
   if (mult > 1) effBadge = `<span class="eff-pill super">1.5x SUPER</span>`;
   else if (mult < 1) effBadge = `<span class="eff-pill resist">0.75x RESIST</span>`;
 
-  const canSwitch = state.playerTeam.some((m, i) => !m.fainted && i !== state.playerActiveIdx);
-  const disabledMoves = state.phase !== 'active';
+  const canSwitch = !busy && state.playerTeam.some((m, i) => !m.fainted && i !== state.playerActiveIdx);
+  const disabledMoves = busy || state.phase !== 'active';
 
   return `
     <button type="button" class="move-btn" data-action="move" data-move-idx="0" ${disabledMoves ? 'disabled' : ''}>

@@ -39,7 +39,8 @@ import {
 import {
   applyBattleVictoryRewards,
   createBattleState,
-  executeBattleTurn
+  doesPlayerActFirst,
+  executeBattleStep
 } from './battle.js';
 import {
   escapeHtml,
@@ -83,6 +84,10 @@ const appState = {
 
   // Battle state
   battle: null,
+  battleBusy: false,
+  battleRunId: 0,
+  battleBanner: { text: 'CHOOSE YOUR MOVE', tone: '' },
+  actingSide: null,
   switchDrawerOpen: false,
   lastBattleMode: 'wild',
   deferredInstallPrompt: null
@@ -825,6 +830,35 @@ function renderBattleLobby() {
   $('battleStreakTag').textContent = `STREAK ${appState.stats.winStreak || 0}`;
 }
 
+const BATTLE_TIMING = {
+  enemyLeadMs: 550,
+  afterFirstActionMs: 900,
+  enemyTelegraphMs: 650,
+  afterSecondActionMs: 800,
+  faintBeatMs: 1000
+};
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function setBattleBanner(text, tone = '') {
+  appState.battleBanner = { text, tone };
+  const bannerEl = $('battleActionBanner');
+  if (bannerEl) {
+    bannerEl.className = `battle-action-banner${tone ? ` ${tone}` : ''}`;
+    bannerEl.textContent = text;
+  }
+}
+
+function bannerFromEvents(events, fallbackText = '') {
+  if (!events || events.length === 0) return { text: fallbackText, tone: '' };
+  const primary = events[0];
+  const faintEvt = events.find((e) => e.type === 'faint');
+  const text = faintEvt ? `${primary.text} ${faintEvt.text}` : primary.text;
+  return { text, tone: faintEvt ? 'faint' : primary.tone || '' };
+}
+
 function startWildBattle(mode = 'wild') {
   const squadCards = getActiveSquadCards();
   if (squadCards.length === 0) {
@@ -833,8 +867,16 @@ function startWildBattle(mode = 'wild') {
   }
 
   appState.lastBattleMode = mode;
+  appState.battleRunId += 1;
+  appState.battleBusy = false;
+  appState.actingSide = null;
   appState.battle = createBattleState(squadCards, appState.radarCache.species, mode);
   appState.switchDrawerOpen = false;
+  const firstEnemy = appState.battle.enemyTeam[0];
+  appState.battleBanner = {
+    text: `Wild ${firstEnemy.commonName} appeared — choose your move!`,
+    tone: ''
+  };
 
   $('battleLobby').classList.add('hidden');
   $('battleStage').classList.remove('hidden');
@@ -853,7 +895,10 @@ function renderBattleStage() {
   enemyHud.innerHTML = renderCombatantHud(state.enemyTeam, state.enemyActiveIdx, 'enemy');
   playerHud.innerHTML = renderCombatantHud(state.playerTeam, state.playerActiveIdx, 'player');
 
-  // Trigger micro hit/heal animations based on latest turn events
+  enemyHud.classList.toggle('acting', appState.actingSide === 'enemy');
+  playerHud.classList.toggle('acting', appState.actingSide === 'player');
+
+  // Trigger micro hit/heal animations based on latest step events
   enemyHud.classList.remove('hit-shake', 'heal-pulse');
   playerHud.classList.remove('hit-shake', 'heal-pulse');
   void enemyHud.offsetWidth;
@@ -868,6 +913,14 @@ function renderBattleStage() {
     }
   }
 
+  // Live Action Banner
+  const bannerEl = $('battleActionBanner');
+  if (bannerEl) {
+    const tone = appState.battleBanner.tone || '';
+    bannerEl.className = `battle-action-banner${tone ? ` ${tone}` : ''}`;
+    bannerEl.textContent = appState.battleBanner.text || 'CHOOSE YOUR MOVE';
+  }
+
   // Battle Log
   const logEl = $('battleLog');
   logEl.innerHTML = state.log
@@ -880,8 +933,8 @@ function renderBattleStage() {
 
   // Forced or manual switch drawer
   const drawer = $('switchDrawer');
-  const mustSwitch = state.phase === 'needs_switch';
-  if (mustSwitch || appState.switchDrawerOpen) {
+  const mustSwitch = !appState.battleBusy && state.phase === 'needs_switch';
+  if (mustSwitch || (!appState.battleBusy && appState.switchDrawerOpen)) {
     drawer.classList.remove('hidden');
     drawer.innerHTML = `
       <div class="panel-header-row">
@@ -923,21 +976,26 @@ function renderBattleStage() {
 
   // Action Deck
   const deck = $('battleActionDeck');
-  deck.innerHTML = renderBattleActionDeck(state);
+  deck.innerHTML = renderBattleActionDeck(state, { busy: appState.battleBusy });
 
   deck.querySelectorAll('[data-action="move"]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (appState.battleBusy) return;
       appState.switchDrawerOpen = false;
       handleBattleAction({ type: 'move', moveIndex: Number(btn.dataset.moveIdx) });
     });
   });
 
   deck.querySelector('[data-action="toggle-switch"]')?.addEventListener('click', () => {
+    if (appState.battleBusy) return;
     appState.switchDrawerOpen = !appState.switchDrawerOpen;
     renderBattleStage();
   });
 
   deck.querySelector('[data-action="retreat"]')?.addEventListener('click', () => {
+    appState.battleRunId += 1;
+    appState.battleBusy = false;
+    appState.actingSide = null;
     appState.battle = null;
     appState.switchDrawerOpen = false;
     $('battleStage').classList.add('hidden');
@@ -947,12 +1005,154 @@ function renderBattleStage() {
 }
 
 async function handleBattleAction(action) {
-  if (!appState.battle) return;
-  executeBattleTurn(appState.battle, action);
-  renderBattleStage();
+  const state = appState.battle;
+  if (!state || appState.battleBusy) return;
 
-  if (appState.battle.phase === 'victory' || appState.battle.phase === 'defeat') {
-    await finalizeBattleOutcome(appState.battle);
+  const runId = appState.battleRunId;
+  const isStale = () => runId !== appState.battleRunId || appState.battle !== state;
+
+  appState.battleBusy = true;
+
+  try {
+    // 1. Forced switch after faint (immediate, no opponent response)
+    if (state.phase === 'needs_switch') {
+      if (action.type !== 'switch') return;
+      appState.actingSide = 'player';
+      const evts = executeBattleStep(state, { kind: 'forced_switch', targetIndex: action.targetIndex });
+      appState.battleBanner = bannerFromEvents(evts, 'Ready for next turn.');
+      renderBattleStage();
+      await sleep(550);
+      if (isStale()) return;
+      appState.actingSide = null;
+      appState.battleBusy = false;
+      state.lastTurnEvents = [];
+      appState.battleBanner = { text: 'YOUR TURN — CHOOSE A MOVE', tone: '' };
+      renderBattleStage();
+      return;
+    }
+
+    const activePlayer = () => state.playerTeam[state.playerActiveIdx];
+    const activeEnemy = () => state.enemyTeam[state.enemyActiveIdx];
+
+    if (action.type === 'switch') {
+      // Player switches in -> pause -> enemy responds
+      appState.actingSide = 'player';
+      const switchEvts = executeBattleStep(state, { kind: 'player_switch', targetIndex: action.targetIndex });
+      appState.battleBanner = bannerFromEvents(switchEvts);
+      renderBattleStage();
+
+      await sleep(BATTLE_TIMING.afterFirstActionMs);
+      if (isStale()) return;
+
+      state.lastTurnEvents = [];
+      appState.actingSide = 'enemy';
+      setBattleBanner(`Wild ${activeEnemy().commonName} is preparing to strike...`, 'waiting');
+      renderBattleStage();
+
+      await sleep(BATTLE_TIMING.enemyTelegraphMs);
+      if (isStale()) return;
+
+      const enemyEvts = executeBattleStep(state, { kind: 'enemy_move' });
+      appState.battleBanner = bannerFromEvents(enemyEvts);
+      renderBattleStage();
+
+      await sleep(BATTLE_TIMING.afterSecondActionMs);
+      if (isStale()) return;
+    } else if (action.type === 'move') {
+      const playerFirst = doesPlayerActFirst(state);
+
+      if (playerFirst) {
+        // Player acts first
+        appState.actingSide = 'player';
+        const pEvts = executeBattleStep(state, { kind: 'player_move', moveIndex: action.moveIndex });
+        appState.battleBanner = bannerFromEvents(pEvts);
+        renderBattleStage();
+
+        if (!activeEnemy().fainted) {
+          await sleep(BATTLE_TIMING.afterFirstActionMs);
+          if (isStale()) return;
+
+          state.lastTurnEvents = [];
+          appState.actingSide = 'enemy';
+          setBattleBanner(`Wild ${activeEnemy().commonName} is preparing its move...`, 'waiting');
+          renderBattleStage();
+
+          await sleep(BATTLE_TIMING.enemyTelegraphMs);
+          if (isStale()) return;
+
+          const eEvts = executeBattleStep(state, { kind: 'enemy_move' });
+          appState.battleBanner = bannerFromEvents(eEvts);
+          renderBattleStage();
+
+          await sleep(BATTLE_TIMING.afterSecondActionMs);
+          if (isStale()) return;
+        } else {
+          await sleep(BATTLE_TIMING.faintBeatMs);
+          if (isStale()) return;
+        }
+      } else {
+        // Opponent has higher SPD and acts first
+        appState.actingSide = 'enemy';
+        state.lastTurnEvents = [];
+        setBattleBanner(`Wild ${activeEnemy().commonName} is faster and moves first!`, 'waiting');
+        renderBattleStage();
+
+        await sleep(BATTLE_TIMING.enemyLeadMs);
+        if (isStale()) return;
+
+        const eEvts = executeBattleStep(state, { kind: 'enemy_move' });
+        appState.battleBanner = bannerFromEvents(eEvts);
+        renderBattleStage();
+
+        if (!activePlayer().fainted) {
+          await sleep(BATTLE_TIMING.afterFirstActionMs);
+          if (isStale()) return;
+
+          state.lastTurnEvents = [];
+          appState.actingSide = 'player';
+          setBattleBanner(`${activePlayer().commonName} counters!`, 'player');
+          renderBattleStage();
+
+          await sleep(450);
+          if (isStale()) return;
+
+          const pEvts = executeBattleStep(state, { kind: 'player_move', moveIndex: action.moveIndex });
+          appState.battleBanner = bannerFromEvents(pEvts);
+          renderBattleStage();
+
+          await sleep(BATTLE_TIMING.afterSecondActionMs);
+          if (isStale()) return;
+        } else {
+          await sleep(BATTLE_TIMING.faintBeatMs);
+          if (isStale()) return;
+        }
+      }
+    }
+
+    // Resolve faints, next wild boss entry, victory, or defeat
+    const resolveEvts = executeBattleStep(state, { kind: 'resolve_faints' });
+    appState.actingSide = null;
+    appState.battleBusy = false;
+
+    if (resolveEvts.length > 0) {
+      appState.battleBanner = bannerFromEvents(resolveEvts);
+    } else {
+      state.lastTurnEvents = [];
+      appState.battleBanner = { text: `TURN ${String(state.turn).padStart(2, '0')} — CHOOSE YOUR MOVE`, tone: '' };
+    }
+    renderBattleStage();
+
+    if (state.phase === 'victory' || state.phase === 'defeat') {
+      await sleep(450);
+      if (isStale()) return;
+      await finalizeBattleOutcome(state);
+    }
+  } finally {
+    if (!isStale() && appState.battleBusy) {
+      appState.battleBusy = false;
+      appState.actingSide = null;
+      renderBattleStage();
+    }
   }
 }
 
@@ -1097,6 +1297,9 @@ function setupModalHandlers() {
     );
     if (!confirmed) return;
     await clearAllData();
+    appState.battleRunId += 1;
+    appState.battleBusy = false;
+    appState.actingSide = null;
     appState.battle = null;
     $('battleStage').classList.add('hidden');
     $('battleLobby').classList.remove('hidden');
@@ -1108,6 +1311,9 @@ function setupModalHandlers() {
 
 function returnToBattleLobby() {
   $('battleResultModal').classList.add('hidden');
+  appState.battleRunId += 1;
+  appState.battleBusy = false;
+  appState.actingSide = null;
   appState.battle = null;
   appState.switchDrawerOpen = false;
   $('battleStage').classList.add('hidden');

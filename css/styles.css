@@ -1636,6 +1636,68 @@ input[type="search"]::-webkit-search-cancel-button {
   border-color: rgba(239, 68, 68, 0.4);
 }
 
+/* Live Turn Action Banner */
+.battle-action-banner {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-bright);
+  border-left: 3px solid var(--accent-primary);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.battle-action-banner.player {
+  border-left-color: #38BDF8;
+  background: rgba(56, 189, 248, 0.1);
+  color: #E0F2FE;
+}
+
+.battle-action-banner.enemy {
+  border-left-color: #F43F5E;
+  background: rgba(244, 63, 94, 0.12);
+  color: #FFE4E6;
+}
+
+.battle-action-banner.waiting {
+  border-left-color: #F59E0B;
+  background: rgba(245, 158, 11, 0.1);
+  color: #FEF3C7;
+}
+
+.battle-action-banner.super {
+  border-left-color: #FBBF24;
+  background: rgba(251, 191, 36, 0.14);
+  color: #FEF08A;
+}
+
+.battle-action-banner.tactical {
+  border-left-color: #10B981;
+  background: rgba(16, 185, 129, 0.12);
+  color: #D1FAE5;
+}
+
+.battle-action-banner.faint {
+  border-left-color: #EF4444;
+  background: rgba(239, 68, 68, 0.15);
+  color: #FECACA;
+}
+
+.combatant-panel.acting {
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.45), 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.combatant-panel.enemy.acting {
+  box-shadow: 0 0 0 1.5px rgba(244, 63, 94, 0.55), 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
 /* Battle Log */
 .battle-log {
   background: #080E1B;
