@@ -115,6 +115,11 @@ export function renderFullTerraMonCard(card, { inSquad = false } = {}) {
         <img src="${escapeHtml(card.photoDataUrl)}" alt="${escapeHtml(card.commonName)}">
         <span class="tm-level-chip">LV.${card.level}</span>
         ${inSquad ? '<span class="tm-squad-ribbon">SQUAD</span>' : ''}
+        ${
+          card.cvVerified
+            ? '<span class="tm-verified-chip" title="Computer Vision Verified (+20% Battle XP)">✓ VERIFIED • +20% XP</span>'
+            : ''
+        }
         <span class="tm-dex-chip">#${String(card.taxonId).padStart(6, '0')}</span>
       </div>
 
@@ -156,6 +161,7 @@ export function renderDexMiniCard(card, { inSquad = false } = {}) {
         <img src="${escapeHtml(card.photoDataUrl)}" alt="${escapeHtml(card.commonName)}" loading="lazy">
         <span class="tm-level-chip">LV.${card.level}</span>
         ${inSquad ? '<span class="tm-squad-ribbon">SQUAD</span>' : ''}
+        ${card.cvVerified ? '<span class="tm-verified-mini" title="CV Verified (+20% XP)">✓ CV</span>' : ''}
       </div>
       <div class="dex-mini-name">${escapeHtml(card.commonName)}</div>
       <div class="dex-mini-badges">

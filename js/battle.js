@@ -502,17 +502,23 @@ export function applyBattleVictoryRewards(squadCards, enemyTeam, mode = 'wild') 
     return sum + Math.round((rarity.xpReward + foe.level * 12) * 0.6);
   }, 0);
 
-  const xpEach = Math.max(
+  const baseXpEach = Math.max(
     35,
     Math.round(baseXpPool * (mode === 'apex' ? 1.5 : 1.0))
   );
 
   const results = [];
+  let totalXpAwarded = 0;
+
   const updatedCards = squadCards.map((card) => {
+    const verifiedBonus = Boolean(card.cvVerified);
+    const xpGained = verifiedBonus ? Math.round(baseXpEach * 1.2) : baseXpEach;
+    totalXpAwarded += xpGained;
+
     const prevLevel = card.level || 1;
     const prevStats = computeStatsForLevel(card.baseStats, prevLevel);
     let level = prevLevel;
-    let xp = (card.xp || 0) + xpEach;
+    let xp = (card.xp || 0) + xpGained;
 
     while (xp >= xpRequiredForLevel(level) && level < 50) {
       xp -= xpRequiredForLevel(level);
@@ -526,7 +532,8 @@ export function applyBattleVictoryRewards(squadCards, enemyTeam, mode = 'wild') 
       uid: card.uid,
       commonName: card.commonName,
       element: card.element,
-      xpGained: xpEach,
+      cvVerified: verifiedBonus,
+      xpGained,
       prevLevel,
       newLevel: level,
       leveledUp: level > prevLevel,
@@ -541,5 +548,5 @@ export function applyBattleVictoryRewards(squadCards, enemyTeam, mode = 'wild') 
     return updated;
   });
 
-  return { xpEach, updatedCards, results };
+  return { xpEach: baseXpEach, totalXpAwarded, updatedCards, results };
 }

@@ -86,6 +86,32 @@
 
             <button id="clearPhotoBtn" type="button" class="btn btn-ghost hidden" aria-label="Clear photo">Clear</button>
           </div>
+
+          <!-- On-Device AI Computer Vision Scanner (Zero API Keys) -->
+          <div id="cvScannerBox" class="cv-scanner-box hidden">
+            <div class="panel-header-row">
+              <span class="mono-micro">ON-DEVICE AI VISION</span>
+              <span id="cvStateBadge" class="mono-tag">FREE • PRIVATE</span>
+            </div>
+
+            <button id="runAiScanBtn" type="button" class="btn btn-emerald full-width">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v1h1a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-1v1a4 4 0 0 1-8 0v-1H7a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3h1V6a4 4 0 0 1 4-4z"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/></svg>
+              <span id="runAiScanLabel">AI Identify Photo (Earn Verified +20% XP)</span>
+            </button>
+
+            <div id="cvProgressWrap" class="cv-progress-wrap hidden">
+              <div class="stat-row-head">
+                <span id="cvProgressLabel" class="stat-key">LOADING AI MODEL...</span>
+                <span id="cvProgressPct" class="stat-num">0%</span>
+              </div>
+              <div class="stat-track">
+                <div id="cvProgressFill" class="stat-fill hp" style="width:0%"></div>
+              </div>
+            </div>
+
+            <div id="cvStatusMsg" class="mono-status hidden"></div>
+            <div id="cvMatchesList" class="cv-matches-list hidden"></div>
+          </div>
         </div>
 
         <!-- Species Identification & Nearby Wild Radar -->
@@ -356,6 +382,24 @@
           <input id="importReplaceToggle" type="checkbox">
           <span>Replace existing collection on import (unchecked merges)</span>
         </label>
+      </div>
+
+      <div class="settings-section">
+        <div class="panel-header-row">
+          <span class="mono-micro">ON-DEVICE AI VISION MODEL</span>
+          <span id="aiModelStatusTag" class="mono-tag">NOT CACHED</span>
+        </div>
+        <p class="settings-desc">Pre-download the free on-device CLIP vision model (~150 MB once) on Wi-Fi so AI species ID works smoothly on trails without API keys.</p>
+        <div id="settingsAiProgressWrap" class="cv-progress-wrap hidden">
+          <div class="stat-row-head">
+            <span id="settingsAiProgressLabel" class="stat-key">DOWNLOADING...</span>
+            <span id="settingsAiProgressPct" class="stat-num">0%</span>
+          </div>
+          <div class="stat-track">
+            <div id="settingsAiProgressFill" class="stat-fill hp" style="width:0%"></div>
+          </div>
+        </div>
+        <button id="preloadAiModelBtn" type="button" class="btn btn-primary full-width">Pre-download AI Model on Wi-Fi</button>
       </div>
 
       <div class="settings-section">

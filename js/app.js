@@ -43,6 +43,13 @@ import {
   executeBattleStep
 } from './battle.js';
 import {
+  hasCachedVisionModel,
+  identifyPhotoWithAI,
+  isVisionModelLoaded,
+  preloadVisionModel,
+  verifyManualTaxonWithAI
+} from './vision.js';
+import {
   escapeHtml,
   formatNumber,
   getCardPower,
@@ -68,12 +75,17 @@ const appState = {
     bestStreak: 0,
     totalXpEarned: 0
   },
-  radarCache: { species: [], locationLabel: '', updatedAt: null },
+  radarCache: { species: [], locationLabel: '', lat: null, lng: null, updatedAt: null },
 
-  // Scan state
-  capturedPhoto: null, // { dataUrl, width, height, sizeKB }
+  // Scan & On-Device CV state
+  capturedPhoto: null, // { dataUrl, width, height, sizeKB, quality }
   selectedTaxon: null,
   previewCard: null,
+  cvScanning: false,
+  cvVerified: false,
+  cvConfidence: null,
+  cvDetectedGroup: null,
+  cvMatches: [],
   searchAbort: null,
   searchDebounce: null,
 
@@ -227,6 +239,8 @@ function setupScanHandlers() {
       $('photoTelemetry').textContent = 'COMPRESSING...';
       const compressed = await compressImageFile(file, 600, 0.8);
       appState.capturedPhoto = compressed;
+      resetCvVerificationState();
+
       $('photoPreviewImg').src = compressed.dataUrl;
       $('photoPreviewImg').classList.remove('hidden');
       $('viewfinderPlaceholder').classList.add('hidden');
@@ -234,7 +248,34 @@ function setupScanHandlers() {
       $('cameraBtnLabel').textContent = 'Retake';
       $('uploadBtnLabel').textContent = 'Replace';
       $('photoTelemetry').textContent = `${compressed.width}×${compressed.height} • ${compressed.sizeKB} KB • JPEG 0.8`;
-      showToast(`Photo compressed to ${compressed.sizeKB} KB`);
+
+      // Show On-Device AI Vision Scanner Box
+      $('cvScannerBox').classList.remove('hidden');
+      $('cvMatchesList').classList.add('hidden');
+      $('cvProgressWrap').classList.add('hidden');
+
+      if (compressed.quality?.isBlankOrFlat) {
+        setCvStatus(compressed.quality.reason, 'warn');
+        $('cvStateBadge').textContent = 'UNVERIFIED';
+        $('runAiScanBtn').disabled = true;
+        $('runAiScanLabel').textContent = 'Photo Too Flat / Blank to Verify';
+        showToast('Blank or low-detail photo — snap real wildlife for Verified status!');
+      } else {
+        $('runAiScanBtn').disabled = false;
+        const cached = isVisionModelLoaded() || hasCachedVisionModel();
+        $('cvStateBadge').textContent = cached ? 'AI READY • OFFLINE' : 'FREE • ~150MB 1ST RUN';
+        $('runAiScanLabel').textContent = cached
+          ? 'Re-run AI Identify Photo'
+          : 'AI Identify Photo (Earn Verified +20% XP)';
+        setCvStatus('', '');
+        showToast(`Photo compressed to ${compressed.sizeKB} KB`);
+
+        // Auto-scan immediately if AI model is already cached on device
+        if (cached) {
+          runAiVisionScan();
+        }
+      }
+
       rebuildPreviewCard();
     } catch (err) {
       $('photoTelemetry').textContent = 'READY • MAX 600PX JPEG';
@@ -245,13 +286,16 @@ function setupScanHandlers() {
 
   cameraInput.addEventListener('change', handlePhotoInputChange);
   uploadInput.addEventListener('change', handlePhotoInputChange);
+  $('runAiScanBtn').addEventListener('click', runAiVisionScan);
 
   clearPhotoBtn.addEventListener('click', () => {
     appState.capturedPhoto = null;
+    resetCvVerificationState();
     $('photoPreviewImg').src = '';
     $('photoPreviewImg').classList.add('hidden');
     $('viewfinderPlaceholder').classList.remove('hidden');
     clearPhotoBtn.classList.add('hidden');
+    $('cvScannerBox').classList.add('hidden');
     $('cameraBtnLabel').textContent = 'Take Photo';
     $('uploadBtnLabel').textContent = 'Upload Photo';
     $('photoTelemetry').textContent = 'READY • MAX 600PX JPEG';
@@ -350,6 +394,150 @@ async function runSpeciesSearch(query) {
   }
 }
 
+function resetCvVerificationState() {
+  appState.cvVerified = false;
+  appState.cvConfidence = null;
+  appState.cvDetectedGroup = null;
+  appState.cvMatches = [];
+}
+
+function setCvStatus(message, tone = '') {
+  const el = $('cvStatusMsg');
+  if (!el) return;
+  if (!message) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    el.className = 'mono-status hidden';
+    return;
+  }
+  el.className = `mono-status${tone ? ` ${tone}` : ''}`;
+  el.textContent = message;
+}
+
+async function runAiVisionScan() {
+  if (!appState.capturedPhoto || appState.cvScanning) return;
+  if (appState.capturedPhoto.quality?.isBlankOrFlat) {
+    setCvStatus(appState.capturedPhoto.quality.reason, 'warn');
+    return;
+  }
+
+  appState.cvScanning = true;
+  const btn = $('runAiScanBtn');
+  const progressWrap = $('cvProgressWrap');
+  const progressLabel = $('cvProgressLabel');
+  const progressPct = $('cvProgressPct');
+  const progressFill = $('cvProgressFill');
+
+  btn.disabled = true;
+  $('runAiScanLabel').textContent = 'Scanning Photo On-Device...';
+  $('cvMatchesList').classList.add('hidden');
+  progressWrap.classList.remove('hidden');
+  progressLabel.textContent = isVisionModelLoaded() ? 'RUNNING VISION AI...' : 'LOADING ON-DEVICE AI MODEL...';
+  progressPct.textContent = isVisionModelLoaded() ? '100%' : '0%';
+  progressFill.style.width = isVisionModelLoaded() ? '100%' : '5%';
+
+  try {
+    const result = await identifyPhotoWithAI({
+      dataUrl: appState.capturedPhoto.dataUrl,
+      quality: appState.capturedPhoto.quality,
+      lat: appState.radarCache.lat,
+      lng: appState.radarCache.lng,
+      radarSpecies: appState.radarCache.species,
+      onProgress: (info) => {
+        if (Number.isFinite(info.percent)) {
+          progressPct.textContent = `${info.percent}%`;
+          progressFill.style.width = `${Math.max(4, info.percent)}%`;
+          progressLabel.textContent =
+            info.percent < 99 ? 'DOWNLOADING AI MODEL (1ST TIME)...' : 'INITIALIZING ON-DEVICE AI...';
+        }
+      },
+      onStage: (stageMsg) => {
+        progressLabel.textContent = stageMsg;
+        setCvStatus(stageMsg, '');
+      }
+    });
+
+    progressWrap.classList.add('hidden');
+    $('cvStateBadge').textContent = result.verified ? 'CV VERIFIED ✓' : 'UNVERIFIED';
+
+    if (!result.verified) {
+      resetCvVerificationState();
+      setCvStatus(result.message, 'warn');
+      $('runAiScanLabel').textContent = 'Re-scan Photo with AI';
+      await rebuildPreviewCard();
+      return;
+    }
+
+    appState.cvMatches = result.matches || [];
+    appState.cvDetectedGroup = result.detectedGroup;
+    setCvStatus(result.message, 'success');
+    $('runAiScanLabel').textContent = 'Re-run AI Identify Photo';
+    renderCvMatches(appState.cvMatches);
+
+    // Automatically select top AI match if user hasn't picked a species yet
+    if (appState.cvMatches.length > 0) {
+      const top = appState.cvMatches[0];
+      await selectSpeciesTaxon(top.taxon, {
+        fromAiMatch: true,
+        confidence: top.score,
+        detectedGroup: result.detectedGroup
+      });
+      showToast(`AI Verified: ${top.taxon.preferred_common_name} (+20% XP!)`);
+    }
+  } catch (err) {
+    progressWrap.classList.add('hidden');
+    setCvStatus(`AI Vision unavailable: ${err.message}. You can still search manually below.`, 'error');
+    $('runAiScanLabel').textContent = 'Retry AI Identify Photo';
+  } finally {
+    appState.cvScanning = false;
+    btn.disabled = Boolean(appState.capturedPhoto?.quality?.isBlankOrFlat);
+  }
+}
+
+function renderCvMatches(matches) {
+  const list = $('cvMatchesList');
+  if (!matches || matches.length === 0) {
+    list.classList.add('hidden');
+    return;
+  }
+
+  list.innerHTML = matches
+    .map((m, idx) => {
+      const t = m.taxon;
+      const element = mapIconicTaxonToElement(t.iconic_taxon_name);
+      const pct = Math.max(1, Math.round((m.score || 0) * 100));
+      const thumb = t.default_photo_url || './icons/icon.svg';
+      const selected = appState.selectedTaxon?.id === t.id ? 'selected' : '';
+      return `
+        <button type="button" class="cv-match-btn ${selected}" data-cv-idx="${idx}">
+          <img class="taxon-thumb" src="${escapeHtml(thumb)}" alt="" loading="lazy" onerror="this.src='./icons/icon.svg'">
+          <div class="taxon-meta">
+            <div class="taxon-common">${escapeHtml(t.preferred_common_name)}</div>
+            <div class="taxon-sci">${escapeHtml(t.name)}</div>
+          </div>
+          <div class="taxon-right">
+            <span class="cv-conf-pill">${pct}% MATCH</span>
+            ${renderElementBadge(element)}
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+
+  list.classList.remove('hidden');
+  list.querySelectorAll('.cv-match-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = matches[Number(btn.dataset.cvIdx)];
+      if (!m) return;
+      selectSpeciesTaxon(m.taxon, {
+        fromAiMatch: true,
+        confidence: m.score,
+        detectedGroup: appState.cvDetectedGroup
+      });
+    });
+  });
+}
+
 async function runNearbyWildRadar() {
   const btn = $('nearbyRadarBtn');
   const statusEl = $('radarStatus');
@@ -374,10 +562,12 @@ async function runNearbyWildRadar() {
       return;
     }
 
-    await saveRadarCache(species, pos.coordsLabel);
+    await saveRadarCache(species, pos.coordsLabel, { lat: pos.lat, lng: pos.lng });
     appState.radarCache = {
       species,
       locationLabel: pos.coordsLabel,
+      lat: pos.lat,
+      lng: pos.lng,
       updatedAt: new Date().toISOString()
     };
 
@@ -429,7 +619,7 @@ function renderRadarResults(species, locationLabel, isCached = false) {
   });
 }
 
-async function selectSpeciesTaxon(taxon) {
+async function selectSpeciesTaxon(taxon, options = {}) {
   $('searchResults').classList.add('hidden');
   $('speciesSearchInput').value = taxon.preferred_common_name || taxon.name;
   $('clearSearchBtn').classList.remove('hidden');
@@ -446,6 +636,42 @@ async function selectSpeciesTaxon(taxon) {
   }
 
   appState.selectedTaxon = enriched;
+
+  if (options.fromAiMatch && appState.capturedPhoto && !appState.capturedPhoto.quality?.isBlankOrFlat) {
+    appState.cvVerified = true;
+    appState.cvConfidence = options.confidence ?? null;
+    appState.cvDetectedGroup = options.detectedGroup || enriched.iconic_taxon_name;
+    renderCvMatches(appState.cvMatches);
+  } else if (appState.capturedPhoto) {
+    // Soft Verified Mode: check blank gate or verify against loaded on-device AI model
+    if (appState.capturedPhoto.quality?.isBlankOrFlat) {
+      appState.cvVerified = false;
+      appState.cvConfidence = null;
+      setCvStatus(appState.capturedPhoto.quality.reason, 'warn');
+    } else if (isVisionModelLoaded() && !appState.cvScanning) {
+      setCvStatus(`Verifying photo against ${enriched.preferred_common_name}...`, '');
+      try {
+        const check = await verifyManualTaxonWithAI({
+          dataUrl: appState.capturedPhoto.dataUrl,
+          quality: appState.capturedPhoto.quality,
+          taxon: enriched
+        });
+        appState.cvVerified = check.verified;
+        appState.cvConfidence = check.confidence;
+        $('cvStateBadge').textContent = check.verified ? 'CV VERIFIED ✓' : 'UNVERIFIED';
+        setCvStatus(check.reason, check.verified ? 'success' : 'warn');
+      } catch {
+        appState.cvVerified = false;
+      }
+    } else {
+      appState.cvVerified = false;
+      appState.cvConfidence = null;
+    }
+  } else {
+    appState.cvVerified = false;
+    appState.cvConfidence = null;
+  }
+
   await rebuildPreviewCard();
 
   const previewSec = $('previewSection');
@@ -476,11 +702,16 @@ async function rebuildPreviewCard() {
         }
       : null,
     locationLabel,
-    isPlayerPhoto
+    isPlayerPhoto,
+    cvVerified: appState.cvVerified,
+    cvConfidence: appState.cvConfidence,
+    cvDetectedGroup: appState.cvDetectedGroup
   });
 
   appState.previewCard = card;
-  $('previewSeedTag').textContent = `TAXON #${String(card.taxonId).padStart(6, '0')}`;
+  $('previewSeedTag').textContent = card.cvVerified
+    ? `CV VERIFIED ✓ • #${String(card.taxonId).padStart(6, '0')}`
+    : `MANUAL • #${String(card.taxonId).padStart(6, '0')}`;
   $('liveCardPreview').innerHTML = renderFullTerraMonCard(card);
   $('previewSection').classList.remove('hidden');
 }
@@ -506,7 +737,8 @@ async function handleCaptureAndSave() {
     }
 
     await refreshFromDB();
-    showToast(`Captured ${cardToSave.commonName} (${cardToSave.rarity} ${cardToSave.element})!`);
+    const verifiedNote = cardToSave.cvVerified ? ' ✓ VERIFIED' : '';
+    showToast(`Captured ${cardToSave.commonName} (${cardToSave.rarity} ${cardToSave.element}${verifiedNote})!`);
     resetScanWorkspace();
     switchTab('dex');
   } catch (err) {
@@ -520,10 +752,15 @@ function resetScanWorkspace() {
   appState.capturedPhoto = null;
   appState.selectedTaxon = null;
   appState.previewCard = null;
+  resetCvVerificationState();
   $('photoPreviewImg').src = '';
   $('photoPreviewImg').classList.add('hidden');
   $('viewfinderPlaceholder').classList.remove('hidden');
   $('clearPhotoBtn').classList.add('hidden');
+  $('cvScannerBox').classList.add('hidden');
+  $('cvMatchesList').classList.add('hidden');
+  $('cvProgressWrap').classList.add('hidden');
+  setCvStatus('', '');
   $('cameraBtnLabel').textContent = 'Take Photo';
   $('uploadBtnLabel').textContent = 'Upload Photo';
   $('photoTelemetry').textContent = 'READY • MAX 600PX JPEG';
@@ -1179,16 +1416,17 @@ async function finalizeBattleOutcome(state) {
   if (isVictory) {
     const squadCards = getActiveSquadCards();
     const rewards = applyBattleVictoryRewards(squadCards, state.enemyTeam, state.mode);
-    nextStats.totalXpEarned = (nextStats.totalXpEarned || 0) + rewards.xpEach * squadCards.length;
+    nextStats.totalXpEarned = (nextStats.totalXpEarned || 0) + rewards.totalXpAwarded;
 
     await saveCardsBulk(rewards.updatedCards);
     await saveBattleStats(nextStats);
     await refreshFromDB();
 
+    const anyVerified = rewards.results.some((r) => r.cvVerified);
     $('battleResultHeader').textContent = 'VICTORY TELEMETRY';
     rewardHtml = `
-      <div class="mono-status" style="border-color:rgba(16,185,129,0.5);color:#6EE7B7;">
-        WILD SQUAD DEFEATED • +${rewards.xpEach} XP AWARDED TO EACH SQUAD MEMBER
+      <div class="mono-status success">
+        WILD SQUAD DEFEATED • +${rewards.xpEach} BASE XP${anyVerified ? ' (+20% FOR CV VERIFIED!)' : ''}
       </div>
       <div class="xp-result-list">
         ${rewards.results
@@ -1202,6 +1440,7 @@ async function finalizeBattleOutcome(state) {
               </div>
               <span class="mono-tag">${r.leveledUp ? `LV.${r.prevLevel} → LV.${r.newLevel} UP!` : `LV.${r.newLevel} (+${r.xpGained} XP)`}</span>
             </div>
+            ${r.cvVerified ? `<div class="verified-xp-tag">✓ CV VERIFIED BONUS (+20% XP)</div>` : ''}
             ${
               r.leveledUp
                 ? `<div class="xp-deltas">+${r.statDeltas.hp} HP • +${r.statDeltas.atk} ATK • +${r.statDeltas.def} DEF • +${r.statDeltas.spd} SPD</div>`
@@ -1229,6 +1468,24 @@ async function finalizeBattleOutcome(state) {
 }
 
 /* ==================== MODALS & SETTINGS / BACKUP ==================== */
+function refreshSettingsAiStatus() {
+  const loaded = isVisionModelLoaded();
+  const cached = hasCachedVisionModel();
+  const tag = $('aiModelStatusTag');
+  const btn = $('preloadAiModelBtn');
+  if (!tag || !btn) return;
+  if (loaded) {
+    tag.textContent = 'LOADED & READY';
+    btn.textContent = 'AI Vision Model Ready ✓';
+  } else if (cached) {
+    tag.textContent = 'CACHED OFFLINE';
+    btn.textContent = 'Warm Up Cached AI Model';
+  } else {
+    tag.textContent = 'NOT CACHED';
+    btn.textContent = 'Pre-download AI Model on Wi-Fi';
+  }
+}
+
 function setupModalHandlers() {
   // Close backdrops on click outside
   ['cardModal', 'settingsModal', 'typeChartModal', 'battleResultModal'].forEach((id) => {
@@ -1252,7 +1509,43 @@ function setupModalHandlers() {
   $('openSettingsBtn').addEventListener('click', async () => {
     const usage = await estimateStorageUsage();
     $('storageStatsLabel').textContent = `${usage.cardCount} CARDS • ${usage.approxKB} KB`;
+    refreshSettingsAiStatus();
     $('settingsModal').classList.remove('hidden');
+  });
+
+  // Pre-download On-Device AI Vision Model (ideal on home Wi-Fi before a nature walk)
+  $('preloadAiModelBtn').addEventListener('click', async () => {
+    const btn = $('preloadAiModelBtn');
+    const wrap = $('settingsAiProgressWrap');
+    const label = $('settingsAiProgressLabel');
+    const pct = $('settingsAiProgressPct');
+    const fill = $('settingsAiProgressFill');
+
+    btn.disabled = true;
+    wrap.classList.remove('hidden');
+    label.textContent = 'DOWNLOADING ON-DEVICE AI MODEL...';
+    pct.textContent = '0%';
+    fill.style.width = '5%';
+
+    try {
+      await preloadVisionModel((info) => {
+        if (Number.isFinite(info.percent)) {
+          pct.textContent = `${info.percent}%`;
+          fill.style.width = `${Math.max(4, info.percent)}%`;
+          label.textContent = info.percent < 99 ? 'CACHING MODEL WEIGHTS...' : 'INITIALIZING AI...';
+        }
+      });
+      pct.textContent = '100%';
+      fill.style.width = '100%';
+      label.textContent = 'AI VISION READY FOR OFFLINE TRAILS!';
+      refreshSettingsAiStatus();
+      showToast('On-device AI Vision model cached & ready!');
+    } catch (err) {
+      label.textContent = `FAILED: ${err.message}`;
+      showToast(err.message || 'Could not download AI model.');
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   // Export JSON Backup

@@ -206,9 +206,72 @@ export function generateSpecimenArtworkDataUrl(taxon, element, rarityId) {
 }
 
 /**
+ * Fast pixel-variance & edge-contrast check on compressed canvas pixels
+ * to immediately catch blank images, covered lenses, or solid-color walls.
+ */
+export function analyzeCanvasImageQuality(ctx, width, height) {
+  try {
+    const sampleW = Math.min(width, 96);
+    const sampleH = Math.min(height, 96);
+    const off = document.createElement('canvas');
+    off.width = sampleW;
+    off.height = sampleH;
+    const octx = off.getContext('2d', { willReadFrequently: true });
+    octx.drawImage(ctx.canvas, 0, 0, sampleW, sampleH);
+    const { data } = octx.getImageData(0, 0, sampleW, sampleH);
+
+    const n = sampleW * sampleH;
+    const lum = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const idx = i * 4;
+      const y = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+      lum[i] = y;
+      sum += y;
+    }
+    const mean = sum / n;
+    let varSum = 0;
+    for (let i = 0; i < n; i++) {
+      const d = lum[i] - mean;
+      varSum += d * d;
+    }
+    const luminanceStd = Math.sqrt(varSum / n);
+
+    // Average neighbor luminance gradient (edge energy)
+    let edgeSum = 0;
+    let edgeCount = 0;
+    for (let y = 0; y < sampleH - 1; y++) {
+      for (let x = 0; x < sampleW - 1; x++) {
+        const i = y * sampleW + x;
+        edgeSum += Math.abs(lum[i] - lum[i + 1]) + Math.abs(lum[i] - lum[i + sampleW]);
+        edgeCount += 2;
+      }
+    }
+    const edgeEnergy = edgeCount ? edgeSum / edgeCount : 0;
+
+    const isBlankOrFlat = luminanceStd < 11 || edgeEnergy < 2.6;
+    let reason = null;
+    if (luminanceStd < 11) {
+      reason = 'Blank, dark, or solid-color image detected — snap a real wild plant or animal!';
+    } else if (edgeEnergy < 2.6) {
+      reason = 'Image has almost no visual detail — try a clearer photo of wildlife.';
+    }
+
+    return {
+      luminanceStd: Number(luminanceStd.toFixed(1)),
+      edgeEnergy: Number(edgeEnergy.toFixed(2)),
+      isBlankOrFlat,
+      reason
+    };
+  } catch {
+    return { luminanceStd: 50, edgeEnergy: 10, isBlankOrFlat: false, reason: null };
+  }
+}
+
+/**
  * Resize and compress a user-uploaded photo file using HTML5 <canvas>
  * Constraints: max 600px wide, JPEG 0.8 quality.
- * Returns { dataUrl, width, height, sizeKB }.
+ * Returns { dataUrl, width, height, sizeKB, quality }.
  */
 export function compressImageFile(file, maxWidth = 600, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -239,11 +302,12 @@ export function compressImageFile(file, maxWidth = 600, quality = 0.8) {
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, width, height);
 
+        const imageQuality = analyzeCanvasImageQuality(ctx, width, height);
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
         const approxBytes = Math.round((dataUrl.length * 3) / 4);
         const sizeKB = Math.max(1, Math.round(approxBytes / 1024));
 
-        resolve({ dataUrl, width, height, sizeKB });
+        resolve({ dataUrl, width, height, sizeKB, quality: imageQuality });
       };
       img.src = reader.result;
     };
@@ -341,6 +405,9 @@ export function generateTerraMonCard(taxon, options = {}) {
     photoMeta: options.photoMeta || null,
     capturedAt: options.capturedAt || new Date().toISOString(),
     locationLabel: (options.locationLabel || 'Field Capture').trim() || 'Field Capture',
-    isPlayerPhoto: Boolean(options.isPlayerPhoto)
+    isPlayerPhoto: Boolean(options.isPlayerPhoto),
+    cvVerified: Boolean(options.cvVerified),
+    cvConfidence: Number.isFinite(Number(options.cvConfidence)) ? Number(options.cvConfidence) : null,
+    cvDetectedGroup: options.cvDetectedGroup || null
   };
 }

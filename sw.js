@@ -1,4 +1,4 @@
-const CACHE_NAME = 'terramon-shell-v4';
+const CACHE_NAME = 'terramon-shell-v5';
 const API_CACHE_NAME = 'terramon-inat-v1';
 
 const APP_SHELL_ASSETS = [
@@ -10,6 +10,8 @@ const APP_SHELL_ASSETS = [
   './js/generator.js',
   './js/db.js',
   './js/inat.js',
+  './js/vision.js',
+  './js/vision-worker.js',
   './js/battle.js',
   './js/ui.js',
   './js/app.js',

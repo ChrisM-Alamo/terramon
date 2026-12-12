@@ -160,13 +160,23 @@ export async function saveBattleStats(stats) {
 }
 
 export async function getRadarCache() {
-  return (await getMeta('radarCache', null)) || { species: [], locationLabel: '', updatedAt: null };
+  return (
+    (await getMeta('radarCache', null)) || {
+      species: [],
+      locationLabel: '',
+      lat: null,
+      lng: null,
+      updatedAt: null
+    }
+  );
 }
 
-export async function saveRadarCache(species, locationLabel) {
+export async function saveRadarCache(species, locationLabel, coords = {}) {
   await setMeta('radarCache', {
     species: species.slice(0, 24),
     locationLabel: locationLabel || '',
+    lat: Number.isFinite(coords.lat) ? coords.lat : null,
+    lng: Number.isFinite(coords.lng) ? coords.lng : null,
     updatedAt: new Date().toISOString()
   });
 }

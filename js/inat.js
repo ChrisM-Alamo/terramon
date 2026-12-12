@@ -106,6 +106,50 @@ export async function fetchNearbySpeciesCounts(lat, lng, { radiusKm = 15, perPag
 }
 
 /**
+ * Fetch top candidate species for a detected iconic_taxon_name (e.g. Aves, Plantae, Insecta)
+ * optionally filtered to the player's GPS area for accurate local CV matching.
+ */
+export async function fetchSpeciesByIconicTaxon(
+  iconicTaxon,
+  { lat = null, lng = null, radiusKm = 25, perPage = 28 } = {}
+) {
+  const params = new URLSearchParams({
+    verifiable: 'true',
+    quality_grade: 'research',
+    per_page: String(perPage)
+  });
+
+  if (iconicTaxon) {
+    params.set('iconic_taxa', iconicTaxon);
+  }
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('lat', Number(lat).toFixed(4));
+    params.set('lng', Number(lng).toFixed(4));
+    params.set('radius', String(radiusKm));
+  }
+
+  const response = await fetch(`${INAT_BASE}/observations/species_counts?${params.toString()}`, {
+    headers: { Accept: 'application/json' }
+  });
+
+  if (!response.ok) {
+    throw new Error(`iNaturalist species candidates error (${response.status})`);
+  }
+
+  const data = await response.json();
+  return (data.results || [])
+    .map((entry) => {
+      const taxon = normalizeTaxon(entry.taxon);
+      if (!taxon) return null;
+      return {
+        ...taxon,
+        local_count: Number(entry.count) || 0
+      };
+    })
+    .filter(Boolean);
+}
+
+/**
  * Promisified browser geolocation with clean error messages
  */
 export function getCurrentPosition(options = {}) {
